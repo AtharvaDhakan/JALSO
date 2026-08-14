@@ -1,2 +1,14 @@
 node_modules
 .next
+
+# secrets — keep the example, never the real thing
+.env
+.env.*
+!.env.example
+
+# build output / misc
+out
+build
+*.log
+.DS_Store
+Thumbs.db

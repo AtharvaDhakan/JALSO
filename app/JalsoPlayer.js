@@ -6,6 +6,7 @@ import { brand, initialTracks, links } from "./data";
 const DEFAULT_COVER = "/assets/cover-default.svg";
 const DEFAULT_BACKGROUND = "/assets/assetsbg.jpg";
 const BACKGROUND_KEY = "jalso-background-v2";
+const ORDER_KEY = "jalso-queue-order-v1";
 const ARC_LENGTH = 2 * Math.PI * 17;
 
 let youtubeApiPromise;
@@ -108,7 +109,9 @@ function DandiyaClock({ clock }) {
 }
 
 export default function JalsoPlayer() {
-  const [tracks, setTracks] = useState(initialTracks);
+  // Each track carries its position in data.js as `origin`, so a custom order
+  // can be saved and replayed later even if the playlist itself is edited.
+  const [tracks, setTracks] = useState(() => initialTracks.map((track, index) => ({ ...track, origin: index })));
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -120,6 +123,9 @@ export default function JalsoPlayer() {
   const [backgroundUrl, setBackgroundUrl] = useState(DEFAULT_BACKGROUND);
   const [presence, setPresence] = useState(null);
   const [toast, setToast] = useState("");
+  const [needsSoundTap, setNeedsSoundTap] = useState(false);
+  const [dragIndex, setDragIndex] = useState(null);
+  const [dropIndex, setDropIndex] = useState(null);
   const [clock, setClock] = useState({ hour: "--", minute: "--", meridiem: "", period: "", second: 0 });
 
   const audioRef = useRef(null);
@@ -134,6 +140,8 @@ export default function JalsoPlayer() {
   const presenceSessionRef = useRef(null);
   const volumeRef = useRef(0.8);
   const dragDepthRef = useRef(0);
+  const skipReloadRef = useRef(false);
+  const orderRestoredRef = useRef(false);
   const toastTimerRef = useRef(null);
   const objectUrlsRef = useRef([]);
 
@@ -352,9 +360,88 @@ export default function JalsoPlayer() {
     };
   }, [nextTrack, setPlayingState, showToast]);
 
+  // Start the set the moment the page opens.
+  //
+  // Browsers refuse to autoplay audible media until a visitor has interacted
+  // with the site, and no setting overrides that. What they do allow is MUTED
+  // autoplay — so this tries three things in order:
+  //
+  //   1. play with sound. Works for anyone the browser already trusts, which
+  //      quickly comes to include you on your own site.
+  //   2. if that was blocked, play muted, so the set is genuinely rolling the
+  //      instant the page opens.
+  //   3. unmute on the first click, key or tap.
+  //
+  // While it is running silently a small cue tells the visitor why, rather than
+  // leaving them wondering whether their speakers are broken.
+  useEffect(() => {
+    let disposed = false;
+    let startedMuted = false;
+
+    const yt = () => youtubePlayerRef.current;
+
+    const startWithSound = () => {
+      if (disposed || playingRef.current) return;
+      const track = tracksRef.current[currentIndexRef.current];
+      if (!track) return;
+      pendingAutoplayRef.current = true;
+      // YouTube still booting — onReady will pick this up and load it.
+      if (track.yt && !youtubeReadyRef.current) return;
+      playCurrent();
+    };
+
+    const startSilently = () => {
+      if (disposed || playingRef.current || startedMuted) return;
+      const track = tracksRef.current[currentIndexRef.current];
+      if (!track?.yt || !youtubeReadyRef.current) return;
+      try {
+        yt()?.mute?.();
+        yt()?.playVideo?.();
+        startedMuted = true;
+        setNeedsSoundTap(true);
+      } catch { /* fall back to the gesture path below */ }
+    };
+
+    const onGesture = () => {
+      if (disposed) return;
+      if (startedMuted) {
+        try {
+          yt()?.unMute?.();
+          yt()?.setVolume?.(volumeRef.current * 100);
+        } catch { /* ignore */ }
+        startedMuted = false;
+        setNeedsSoundTap(false);
+      }
+      if (!playingRef.current) startWithSound();
+    };
+
+    window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("keydown", onGesture);
+    window.addEventListener("touchstart", onGesture, { passive: true });
+
+    const audible = window.setTimeout(startWithSound, 700);
+    const silent = window.setTimeout(startSilently, 2400);
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(audible);
+      window.clearTimeout(silent);
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+      window.removeEventListener("touchstart", onGesture);
+    };
+  }, [playCurrent]);
+
   useEffect(() => {
     const track = tracks[currentIndex];
     if (!track) return;
+
+    // Reordering the queue changes `tracks`, but the song playing hasn't
+    // changed — reloading it here would restart it mid-play.
+    if (skipReloadRef.current) {
+      skipReloadRef.current = false;
+      return;
+    }
 
     audioRef.current?.pause();
     if (youtubeReadyRef.current) youtubePlayerRef.current?.stopVideo?.();
@@ -500,13 +587,104 @@ export default function JalsoPlayer() {
 
   const queueItems = useMemo(() => tracks.map((track, index) => ({ ...track, index })), [tracks]);
 
+  /* ── custom queue order ───────────────────────────────────────────
+     Move a track to a new position. Whatever is playing keeps playing:
+     its index is remapped and the reload is suppressed.              */
+  const moveTrack = useCallback((from, to) => {
+    const queue = tracksRef.current;
+    const target = Math.max(0, Math.min(queue.length - 1, to));
+    if (from === target || from < 0 || from >= queue.length) return;
+
+    const next = queue.slice();
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+
+    const current = currentIndexRef.current;
+    let nextCurrent = current;
+    if (current === from) nextCurrent = target;
+    else if (from < current && target >= current) nextCurrent = current - 1;
+    else if (from > current && target <= current) nextCurrent = current + 1;
+
+    skipReloadRef.current = true;
+    tracksRef.current = next;
+    setTracks(next);
+    if (nextCurrent !== current) {
+      currentIndexRef.current = nextCurrent;
+      setCurrentIndex(nextCurrent);
+    }
+  }, []);
+
+  const resetOrder = useCallback(() => {
+    const playing = tracksRef.current[currentIndexRef.current];
+    const next = initialTracks.map((track, index) => ({ ...track, origin: index }));
+    // keep anything dropped in during this session, at the end
+    const dropped = tracksRef.current.filter((track) => track.origin === undefined);
+    const restored = [...next, ...dropped];
+
+    const nextCurrent = Math.max(0, restored.findIndex((track) => (
+      playing?.origin !== undefined ? track.origin === playing.origin : track.src === playing?.src
+    )));
+
+    skipReloadRef.current = true;
+    tracksRef.current = restored;
+    setTracks(restored);
+    currentIndexRef.current = nextCurrent;
+    setCurrentIndex(nextCurrent);
+    try { window.localStorage.removeItem(ORDER_KEY); } catch { /* private mode */ }
+    showToast("Original order restored");
+  }, [showToast]);
+
+  // Restore a saved order once, on first mount.
+  useEffect(() => {
+    if (orderRestoredRef.current) return;
+    orderRestoredRef.current = true;
+    let saved;
+    try { saved = JSON.parse(window.localStorage.getItem(ORDER_KEY) || "null"); }
+    catch { return; }
+    if (!Array.isArray(saved) || !saved.length) return;
+
+    const byOrigin = new Map(initialTracks.map((track, index) => [index, { ...track, origin: index }]));
+    const ordered = saved.map((origin) => byOrigin.get(origin)).filter(Boolean);
+    saved.forEach((origin) => byOrigin.delete(origin));
+    // tracks added to data.js since the order was saved go on the end
+    const restored = [...ordered, ...byOrigin.values()];
+    if (restored.length !== initialTracks.length) return;
+
+    skipReloadRef.current = true;
+    tracksRef.current = restored;
+    setTracks(restored);
+  }, []);
+
+  // Persist whenever the order changes.
+  useEffect(() => {
+    if (!orderRestoredRef.current) return;
+    const order = tracks.filter((track) => track.origin !== undefined).map((track) => track.origin);
+    if (order.length !== initialTracks.length) return;
+    const isOriginal = order.every((origin, index) => origin === index);
+    try {
+      if (isOriginal) window.localStorage.removeItem(ORDER_KEY);
+      else window.localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+    } catch { /* private mode — the order just won't survive a reload */ }
+  }, [tracks]);
+
   return (
     <div
       className="site-shell"
       onPointerMove={onPointerMove}
-      onDragEnter={(event) => { event.preventDefault(); dragDepthRef.current += 1; setDropActive(true); }}
-      onDragOver={(event) => event.preventDefault()}
-      onDragLeave={() => { dragDepthRef.current -= 1; if (dragDepthRef.current <= 0) { dragDepthRef.current = 0; setDropActive(false); } }}
+      // Only files should raise the drop overlay — dragging a queue row around
+      // is an internal reorder, not an import.
+      onDragEnter={(event) => {
+        if (!event.dataTransfer.types?.includes("Files")) return;
+        event.preventDefault();
+        dragDepthRef.current += 1;
+        setDropActive(true);
+      }}
+      onDragOver={(event) => { if (event.dataTransfer.types?.includes("Files")) event.preventDefault(); }}
+      onDragLeave={(event) => {
+        if (!event.dataTransfer.types?.includes("Files")) return;
+        dragDepthRef.current -= 1;
+        if (dragDepthRef.current <= 0) { dragDepthRef.current = 0; setDropActive(false); }
+      }}
       onDrop={handleDrop}
     >
       <div className="hero-bg" ref={backgroundRef} aria-hidden="true">
@@ -567,6 +745,15 @@ export default function JalsoPlayer() {
         </div>
 
         <div className="player-wrap">
+          {needsSoundTap && (
+            <div className="sound-cue" role="status">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4z" /><path d="m17 9 4 6M21 9l-4 6" />
+              </svg>
+              Playing silently — tap anywhere for sound
+            </div>
+          )}
+
           <div className={`player${isPlaying ? " is-playing" : ""}${trackKind === "spotify" ? " is-spotify" : ""}`}>
             <div className="player__aura" aria-hidden="true" />
 
@@ -643,15 +830,66 @@ export default function JalsoPlayer() {
 
           {queueOpen && (
             <div className="queue">
-              <div className="queue__head"><span>Up next</span><span className="queue__hint">space play · ← → track · ↑ ↓ volume</span></div>
+              <div className="queue__head">
+                <span>Up next</span>
+                <span className="queue__hint">drag to reorder · space play · ← → track</span>
+                <button type="button" className="queue__reset" onClick={resetOrder}>Reset order</button>
+              </div>
               <ol className="queue__list">
+                {/* The same song can appear twice in a playlist, so the queue
+                    position is the only reliably unique key here. */}
                 {queueItems.map((track) => (
-                  <li key={track.id || track.yt || track.sp || `${track.title}-${track.index}`}>
+                  <li
+                    key={`${track.index}-${track.yt || track.sp || track.title}`}
+                    className={`queue__row${dragIndex === track.index ? " is-dragging" : ""}${dropIndex === track.index && dragIndex !== track.index ? " is-drop-target" : ""}`}
+                    draggable
+                    onDragStart={(event) => {
+                      setDragIndex(track.index);
+                      event.dataTransfer.effectAllowed = "move";
+                      // marks this as an internal reorder, not a file drop
+                      event.dataTransfer.setData("application/x-jalso-track", String(track.index));
+                      event.dataTransfer.setData("text/plain", String(track.index));
+                    }}
+                    onDragOver={(event) => {
+                      if (dragIndex === null) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.dataTransfer.dropEffect = "move";
+                      setDropIndex(track.index);
+                    }}
+                    onDrop={(event) => {
+                      if (dragIndex === null) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      moveTrack(dragIndex, track.index);
+                      setDragIndex(null);
+                      setDropIndex(null);
+                    }}
+                    onDragEnd={() => { setDragIndex(null); setDropIndex(null); }}
+                  >
+                    <span className="queue__grip" aria-hidden="true">
+                      <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                        <circle cx="2" cy="3" r="1.4" /><circle cx="8" cy="3" r="1.4" />
+                        <circle cx="2" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" />
+                        <circle cx="2" cy="13" r="1.4" /><circle cx="8" cy="13" r="1.4" />
+                      </svg>
+                    </span>
+
                     <button type="button" className="queue__item" aria-current={track.index === currentIndex} onClick={() => { loadIndex(track.index, true); setQueueOpen(false); }}>
                       <span className="queue__num">{String(track.index + 1).padStart(2, "0")}</span>
                       <span className="queue__name">{track.title} <span className="queue__by">— {track.artist}</span></span>
                       <span className="queue__len">{formatTime(track.duration)}</span>
                     </button>
+
+                    {/* dragging is awkward on a touchscreen, so offer buttons too */}
+                    <span className="queue__move">
+                      <button type="button" onClick={() => moveTrack(track.index, track.index - 1)} disabled={track.index === 0} aria-label={`Move ${track.title} up`}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+                      </button>
+                      <button type="button" onClick={() => moveTrack(track.index, track.index + 1)} disabled={track.index === queueItems.length - 1} aria-label={`Move ${track.title} down`}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ol>

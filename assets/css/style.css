@@ -659,26 +659,42 @@ body {
 .extras { display: flex; align-items: center; gap: 2px; flex: none; }
 
 .vol { display: flex; align-items: center; }
+
+/* Slides open when the speaker icon is hovered or focused, and stays open
+   while you're dragging it. */
 .vol__slider {
+  position: relative;
   width: 0;
+  margin: 0;
+  padding: 9px 0;
   overflow: hidden;
   opacity: 0;
-  transition: width .28s cubic-bezier(.22, 1, .36, 1), opacity .2s ease, margin .28s cubic-bezier(.22, 1, .36, 1);
   cursor: pointer;
   touch-action: none;
-  padding: 8px 0;
+  transition: width .26s cubic-bezier(.22, 1, .36, 1),
+              opacity .2s ease,
+              margin .26s cubic-bezier(.22, 1, .36, 1);
 }
 .vol:hover .vol__slider,
 .vol:focus-within .vol__slider,
-.vol__slider.is-dragging { width: 54px; opacity: 1; margin-left: 4px; margin-right: 2px; }
+.vol__slider:active { width: 62px; opacity: 1; margin: 0 6px 0 3px; }
 
+/* these are <span>s, so they need an explicit box — inline elements ignore
+   height and the bar renders 0px tall */
 .vol__track {
+  display: block;
+  width: 100%;
   height: 3px;
   border-radius: 999px;
   background: rgba(255, 240, 220, .16);
   overflow: hidden;
 }
-.vol__fill { height: 100%; width: 80%; border-radius: 999px; background: rgba(255, 245, 230, .8); }
+.vol__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 245, 230, .85);
+}
 .vol__slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 999px; }
 
 /* ── Spotify mode ──────────────────────────────────────────────── */
@@ -731,7 +747,7 @@ body {
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.985); } }
 
 .queue__head {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 8px 12px 10px;
   font-size: 11px;
   font-weight: 600;
@@ -743,10 +759,89 @@ body {
 
 .queue__list { list-style: none; margin: 0; padding: 0; }
 
+/* ── reorderable queue rows ────────────────────────────────────── */
+
+.queue__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 13px;
+  transition: background-color .16s ease, opacity .16s ease, transform .16s ease;
+}
+.queue__row.is-dragging { opacity: .4; }
+.queue__row.is-drop-target {
+  background: rgba(255, 159, 46, .1);
+  box-shadow: inset 0 2px 0 -1px var(--accent);
+}
+
+.queue__grip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  flex: none;
+  color: rgba(247, 233, 210, .3);
+  cursor: grab;
+  transition: color .16s ease;
+}
+.queue__row:hover .queue__grip { color: rgba(247, 233, 210, .65); }
+.queue__grip:active { cursor: grabbing; }
+
+.queue__move {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 1px;
+  padding-right: 6px;
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+.queue__row:hover .queue__move,
+.queue__row:focus-within .queue__move { opacity: 1; }
+
+.queue__move button {
+  display: grid;
+  place-items: center;
+  width: 20px; height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(247, 233, 210, .6);
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+.queue__move button:hover:not(:disabled) { background: rgba(255, 245, 230, .14); color: #fffaf2; }
+.queue__move button:disabled { opacity: .25; cursor: not-allowed; }
+.queue__move button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.queue__reset {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 214, 160, .25);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(247, 233, 210, .6);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.queue__reset:hover { background: rgba(255, 245, 230, .12); color: #fffaf2; }
+
+/* touch screens can't hover, so keep the controls permanently visible */
+@media (hover: none) {
+  .queue__move { opacity: 1; }
+  .queue__grip { color: rgba(247, 233, 210, .55); }
+}
+
 .queue__item {
   display: flex; align-items: center; gap: 11px;
-  width: 100%;
-  padding: 9px 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 6px 9px 4px;
   border: 0;
   border-radius: 13px;
   background: transparent;
@@ -783,6 +878,33 @@ body {
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
   animation: rise .22s cubic-bezier(.22, 1, .36, 1);
+}
+
+/* shown while the set is autoplaying muted, because the browser blocked sound */
+.sound-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .01em;
+  color: var(--lantern);
+  background: rgba(14, 9, 6, .7);
+  border: 1px solid rgba(255, 214, 160, .28);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6);
+  animation: rise .22s cubic-bezier(.22, 1, .36, 1), cue-breathe 2.6s ease-in-out infinite;
+}
+.sound-cue svg { flex: none; opacity: .85; }
+
+@keyframes cue-breathe { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sound-cue { animation: none; }
 }
 
 .dropzone {

@@ -10,7 +10,8 @@ export async function generateMetadata() {
   return {
     title: "JALSO",
     description: "A Gujarati listening room for folk, garba and film songs.",
-    icons: { icon: "/assets/favicon.svg" },
+    // app/icon.png and app/apple-icon.png are picked up by Next's file
+    // convention, so no explicit icon list is needed here.
     openGraph: {
       title: "JALSO",
       description: "Pull up a chair, the night is young.",
