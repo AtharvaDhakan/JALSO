@@ -1,0 +1,253 @@
+@import "../assets/css/style.css";
+
+html,
+body {
+  width: 100%;
+}
+
+body {
+  isolation: isolate;
+}
+
+button,
+input,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.site-shell {
+  position: relative;
+  width: 100vw;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+.hero-bg {
+  z-index: 0;
+}
+
+.stage {
+  z-index: 1;
+}
+
+.range-input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.seek:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.seek:hover .seek__track,
+.seek:focus-within .seek__track {
+  height: 5px;
+}
+
+.seek:hover .seek__thumb,
+.seek:focus-within .seek__thumb {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.vol__slider {
+  position: relative;
+  display: block;
+}
+
+.queue__item[aria-current="false"] {
+  background: transparent;
+}
+
+.yt-host {
+  width: 200px;
+  height: 200px;
+  left: -9999px;
+  top: 0;
+}
+
+audio {
+  display: none;
+}
+
+@media (max-height: 620px) and (min-width: 721px) {
+  .brand {
+    margin-top: 12vh;
+  }
+
+  .player-wrap {
+    margin-bottom: 4vh;
+  }
+}
+
+/* Courtyard palette and composition */
+:root {
+  --night: #172033;
+  --night-deep: #090e17;
+  --kesari: #efa24a;
+  --terracotta: #bd6038;
+  --bandhani: #873a32;
+  --patola: #405a43;
+  --gold: #d6a65d;
+  --cream: #f1d7ad;
+  --lantern: #ffc878;
+  --shadow-text: 0 2px 16px rgba(7, 8, 12, .82);
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+}
+
+.hero-bg__grade {
+  background:
+    linear-gradient(to bottom, rgba(8, 14, 26, .24) 0%, rgba(17, 13, 12, .02) 42%, rgba(28, 13, 8, .14) 72%, rgba(7, 9, 14, .60) 100%),
+    radial-gradient(110% 88% at 50% 45%, rgba(8, 8, 12, 0) 36%, rgba(7, 8, 13, .42) 100%);
+}
+
+.hero-bg__grain {
+  opacity: .1;
+}
+
+.hero-bg__glow {
+  background: radial-gradient(32% 30% at 65% 10%, rgba(255, 181, 91, .24), rgba(255, 140, 40, 0) 72%);
+}
+
+.toran {
+  opacity: .74;
+}
+
+.chip,
+.pill {
+  background: linear-gradient(145deg, rgba(70, 45, 31, .54), rgba(13, 22, 33, .50) 62%, rgba(26, 15, 12, .46));
+  box-shadow: 0 12px 32px -14px rgba(5, 6, 10, .78), inset 0 1px 0 rgba(255, 209, 143, .13);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+
+.chip::before {
+  background: linear-gradient(150deg, rgba(255, 211, 149, .38), rgba(255, 255, 255, .04) 48%, rgba(180, 88, 46, .22));
+}
+
+.pill:hover {
+  background: linear-gradient(145deg, rgba(105, 62, 37, .68), rgba(19, 30, 42, .62));
+}
+
+.brand {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 10;
+  width: min(calc(100vw - 48px), 62rem);
+  margin: 0;
+  padding: 0 28px;
+  translate: -50% -50%;
+  text-align: center;
+}
+
+.wordmark {
+  font-size: clamp(5rem, 14vw, 10rem);
+  line-height: 1.12;
+  background: linear-gradient(175deg, #fff3d5 0%, #f4ca8b 36%, var(--kesari) 70%, #c45d35 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 8px 24px rgba(7, 8, 13, .72)) drop-shadow(0 0 48px rgba(226, 142, 61, .20));
+}
+
+.wordmark__sub {
+  margin-top: 8px;
+  color: #f6dfba;
+  opacity: .84;
+}
+
+.tagline {
+  max-width: 40rem;
+  margin: 20px auto 0;
+  text-align: center;
+  text-indent: 0;
+  line-height: 1.7;
+  color: #f0d4a8;
+  opacity: .78;
+}
+
+.player-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: max(5vh, env(safe-area-inset-bottom));
+  z-index: 10;
+  width: 100vw;
+  margin: 0;
+  translate: -50% 0;
+}
+
+.player {
+  background: linear-gradient(145deg, rgba(70, 42, 27, .60), rgba(12, 20, 30, .66) 48%, rgba(38, 22, 17, .58));
+  box-shadow: 0 26px 70px -18px rgba(4, 5, 8, .82), 0 2px 10px rgba(4, 5, 8, .38), inset 0 1px 0 rgba(255, 210, 145, .11);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+}
+
+.player::before {
+  background: linear-gradient(150deg, rgba(255, 217, 158, .40), rgba(255, 255, 255, .045) 43%, rgba(255, 255, 255, .02) 70%, rgba(176, 76, 40, .28));
+}
+
+.player__aura {
+  background: radial-gradient(60% 130% at 14% 50%, rgba(224, 132, 57, .70), transparent 68%);
+}
+
+.meta__text {
+  text-align: center;
+}
+
+.meta__title {
+  color: #fff0d2;
+}
+
+.meta__artist,
+.scrub__time {
+  color: rgba(241, 215, 173, .64);
+}
+
+.seek__track,
+.vol__track {
+  background: rgba(239, 203, 150, .18);
+}
+
+.queue {
+  background: linear-gradient(155deg, rgba(57, 35, 24, .92), rgba(10, 17, 27, .94));
+  border-color: rgba(244, 202, 139, .16);
+}
+
+@media (max-width: 720px) {
+  .brand {
+    width: calc(100vw - 32px);
+    margin: 0;
+    padding: 0 20px;
+  }
+
+  .wordmark {
+    font-size: clamp(4.5rem, 24vw, 7rem);
+  }
+
+  .tagline {
+    max-width: 20rem;
+    margin-top: 14px;
+    font-size: .68rem;
+    letter-spacing: .22em;
+  }
+
+  .player-wrap {
+    bottom: max(3.5vh, env(safe-area-inset-bottom));
+    margin: 0;
+  }
+
+}

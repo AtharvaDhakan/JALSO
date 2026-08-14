@@ -4,7 +4,7 @@
 
 :root {
   /* the background photo — swap the file, keep the name */
-  --bg-image: url(""../assetsbg.jpg"");
+  --bg-image: url("/assets/assetsbg.jpg");
 
   /* Gujarat palette */
   --night:      #0b1030;
