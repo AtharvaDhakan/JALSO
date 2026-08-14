@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="flame" cx="50%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#fff3c4"/>
+      <stop offset="55%" stop-color="#ffb03a"/>
+      <stop offset="100%" stop-color="#e8622c"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0b1030"/>
+  <!-- glow -->
+  <circle cx="32" cy="26" r="17" fill="#ff9f2e" fill-opacity=".22"/>
+  <!-- diya flame -->
+  <path d="M32 10 C39 20 40 25 40 29 a8 8 0 0 1-16 0 c0-4 1-9 8-19 Z" fill="url(#flame)"/>
+  <!-- diya bowl -->
+  <path d="M14 40 h36 c0 8-8 13-18 13S14 48 14 40 Z" fill="#c4562a"/>
+  <path d="M14 40 h36 c0 2-.6 3.8-1.6 5.4H15.6A9.8 9.8 0 0 1 14 40 Z" fill="#e8823f"/>
+</svg>
