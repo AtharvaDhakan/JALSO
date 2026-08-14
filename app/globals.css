@@ -246,7 +246,8 @@ audio {
   }
 
   .player-wrap {
-    bottom: max(3.5vh, env(safe-area-inset-bottom));
+    /* lifted to clear the credit line, which runs centred along the bottom */
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
     margin: 0;
   }
 

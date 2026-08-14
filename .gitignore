@@ -12,3 +12,6 @@ build
 *.log
 .DS_Store
 Thumbs.db
+
+# local only
+recovery-codes.txt
