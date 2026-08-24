@@ -73,8 +73,8 @@ body {
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(to bottom, rgba(6, 10, 28, .40) 0%, rgba(0, 0, 0, 0) 40%, rgba(20, 6, 2, .32) 72%, rgba(4, 6, 18, .78) 100%),
-    radial-gradient(115% 80% at 50% 42%, rgba(0, 0, 0, 0) 44%, rgba(3, 5, 16, .58) 100%);
+    linear-gradient(to bottom, rgba(6, 10, 28, .52) 0%, rgba(0, 0, 0, .12) 40%, rgba(20, 6, 2, .42) 72%, rgba(3, 5, 15, .86) 100%),
+    radial-gradient(112% 78% at 50% 42%, rgba(0, 0, 0, 0) 36%, rgba(2, 4, 13, .7) 100%);
 }
 
 /* fine film grain — keeps the glass from looking plasticky */
@@ -91,15 +91,25 @@ body {
 .hero-bg__glow {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
-  background: radial-gradient(38% 34% at 56% 14%, rgba(255, 167, 74, .28), rgba(255, 140, 40, 0) 70%);
-  animation: flicker 5.5s ease-in-out infinite;
+  background:
+    radial-gradient(30% 26% at 56% 13%, rgba(255, 206, 140, .42), rgba(255, 150, 60, 0) 70%),
+    radial-gradient(58% 48% at 56% 16%, rgba(255, 150, 55, .22), rgba(255, 120, 30, 0) 75%);
+  mix-blend-mode: screen;
+  transform-origin: 56% 14%;
+  animation: lantern 6.5s ease-in-out infinite;
 }
 
 @keyframes drift   { from { transform: scale(1.05) translate3d(-1.3%, -.9%, 0); }
                      to   { transform: scale(1.10) translate3d(1.3%, .9%, 0); } }
-@keyframes flicker { 0%, 100% { opacity: .92; } 38% { opacity: 1; } 62% { opacity: .82; } }
+/* a slow swell with a small catch in it, the way a flame gutters */
+@keyframes lantern {
+  0%, 100% { opacity: .62; transform: scale(1); }
+  28%      { opacity: 1;   transform: scale(1.07); }
+  46%      { opacity: .78; transform: scale(1.02); }
+  70%      { opacity: .95; transform: scale(1.05); }
+}
 
 /* ── embers ──────────────────────────────────────────────────────
    Warm sparks drifting up off the courtyard. The photo itself stays put
@@ -118,11 +128,11 @@ body {
 .hero-bg__rays {
   position: absolute;
   inset: -25%;
-  z-index: 1;
+  z-index: 3;
   pointer-events: none;
   mix-blend-mode: screen;
   filter: blur(7px);
-  opacity: .55;
+  opacity: .6;
   transform-origin: 56% 30%;
   background: conic-gradient(from 188deg at 56% 30%,
     rgba(255, 196, 120, 0)    0deg,
@@ -138,8 +148,8 @@ body {
   animation: rays 34s ease-in-out infinite alternate;
 }
 @keyframes rays {
-  from { transform: rotate(-3deg) scale(1); opacity: .42; }
-  to   { transform: rotate(3deg) scale(1.06); opacity: .62; }
+  from { transform: rotate(-3deg) scale(1); opacity: .4; }
+  to   { transform: rotate(3deg) scale(1.06); opacity: .72; }
 }
 
 .embers {
@@ -148,13 +158,14 @@ body {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  /* sits above the photo but under the grade, so the vignette still holds it */
-  z-index: 1;
+  /* above the vignette — sparks are a light source, not part of the photo */
+  z-index: 5;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-bg__drift { animation: none; }
-  .hero-bg__rays { animation: none; opacity: .45; }
+  .hero-bg__glow { animation: none; opacity: .85; }
+  .hero-bg__rays { animation: none; opacity: .5; }
   .embers { display: none; }
 }
 

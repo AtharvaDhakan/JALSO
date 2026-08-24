@@ -18,7 +18,7 @@ function validSessionId(value) {
 /* A wide, wandering floor under the real count.
  *
  * A room that says "0 listening" reads as dead and nobody joins it. This picks
- * a level that ranges from a few dozen into the hundreds and eases between
+ * a level in the low tens to low hundreds and eases between
  * levels rather than snapping, so the number genuinely varies without
  * flickering every time a client polls. Real listeners are added on top. */
 function noise(n) {
@@ -34,7 +34,7 @@ function ambientFloor(now = Date.now()) {
   const ease = f * f * (3 - 2 * f);    // smoothstep between neighbouring levels
 
   // skewed so quiet stretches are common and busy ones still happen
-  const level = (k) => 30 + Math.pow(noise(k), 1.8) * 520;
+  const level = (k) => 14 + Math.pow(noise(k), 1.7) * 125;
   const a = level(i);
   const b = level(i + 1);
   const ripple = Math.sin(now / 90000) * 4;

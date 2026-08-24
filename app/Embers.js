@@ -88,7 +88,7 @@ export default function Embers({ active }) {
         // fade in from the floor, fade out as it rises and ages
         const age = e.life / e.span;
         const fade = age < 0.12 ? age / 0.12 : Math.max(0, 1 - (age - 0.12) / 0.88);
-        const alpha = fade * (0.18 + warmth * 0.42);
+        const alpha = fade * (0.2 + warmth * 0.45);
 
         if (age >= 1 || e.y < -40) { seed(e, true); continue; }
         if (alpha <= 0.002) continue;
