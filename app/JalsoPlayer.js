@@ -2,12 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brand, initialTracks, links } from "./data";
+import Embers from "./Embers";
 
 const DEFAULT_COVER = "/assets/cover-default.svg";
 const DEFAULT_BACKGROUND = "/assets/assetsbg.jpg";
 const BACKGROUND_KEY = "jalso-background-v2";
 const ORDER_KEY = "jalso-queue-order-v1";
+const SHUFFLE_KEY = "jalso-shuffle";
 const ARC_LENGTH = 2 * Math.PI * 17;
+
+function shuffled(list) {
+  const next = list.slice();
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
+}
 
 let youtubeApiPromise;
 
@@ -128,6 +139,10 @@ export default function JalsoPlayer() {
   const [needsSoundTap, setNeedsSoundTap] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const [dropIndex, setDropIndex] = useState(null);
+  // On by default: a fixed running order makes this no different from playing
+  // the playlist in a music app, so every visit gets its own sequence.
+  const [shuffle, setShuffle] = useState(true);
+  const [loadingTrack, setLoadingTrack] = useState(false);
   const [clock, setClock] = useState({ hour: "--", minute: "--", meridiem: "", period: "", second: 0 });
 
   const audioRef = useRef(null);
@@ -142,6 +157,7 @@ export default function JalsoPlayer() {
   const presenceSessionRef = useRef(null);
   const volumeRef = useRef(1);
   const dragDepthRef = useRef(0);
+  const mutedStartRef = useRef(false);
   const skipReloadRef = useRef(false);
   const orderRestoredRef = useRef(false);
   const toastTimerRef = useRef(null);
@@ -192,6 +208,7 @@ export default function JalsoPlayer() {
   const setPlayingState = useCallback((value) => {
     playingRef.current = value;
     setIsPlaying(value);
+    if (value) setLoadingTrack(false);
     if ("mediaSession" in navigator) {
       navigator.mediaSession.playbackState = value ? "playing" : "paused";
     }
@@ -224,7 +241,19 @@ export default function JalsoPlayer() {
     showToast("Use the Spotify player below to start this track");
   }, [showToast]);
 
+  // If the set autoplayed muted, the first press of play means "let me hear it"
+  // rather than "pause" — bring the sound up and keep going.
   const togglePlayback = useCallback(() => {
+    if (mutedStartRef.current) {
+      try {
+        youtubePlayerRef.current?.unMute?.();
+        youtubePlayerRef.current?.setVolume?.(volumeRef.current * 100);
+      } catch { /* ignore */ }
+      mutedStartRef.current = false;
+      setNeedsSoundTap(false);
+      if (!playingRef.current) playCurrent();
+      return;
+    }
     if (playingRef.current) pauseEngines();
     else playCurrent();
   }, [pauseEngines, playCurrent]);
@@ -234,6 +263,19 @@ export default function JalsoPlayer() {
     if (!queue.length) return;
     const nextIndex = (index + queue.length) % queue.length;
     pendingAutoplayRef.current = autoplay;
+
+    // Choosing a song is a request to hear it, so lift a silent autoplay.
+    if (autoplay && mutedStartRef.current) {
+      try {
+        youtubePlayerRef.current?.unMute?.();
+        youtubePlayerRef.current?.setVolume?.(volumeRef.current * 100);
+      } catch { /* ignore */ }
+      mutedStartRef.current = false;
+      setNeedsSoundTap(false);
+    }
+    // YouTube takes a couple of seconds to swap videos; without this the title
+    // changes and nothing else does, which reads as nothing happening.
+    if (autoplay) setLoadingTrack(true);
     if (nextIndex === currentIndexRef.current) {
       if (autoplay) playCurrent();
       return;
@@ -372,13 +414,12 @@ export default function JalsoPlayer() {
   //      quickly comes to include you on your own site.
   //   2. if that was blocked, play muted, so the set is genuinely rolling the
   //      instant the page opens.
-  //   3. unmute on the first click, key or tap.
+  //   3. the play button brings the sound up.
   //
-  // While it is running silently a small cue tells the visitor why, rather than
-  // leaving them wondering whether their speakers are broken.
+  // Nothing listens for clicks on the page at large — pressing play is the only
+  // way to start or unmute, so clicking around the artwork never triggers audio.
   useEffect(() => {
     let disposed = false;
-    let startedMuted = false;
 
     const yt = () => youtubePlayerRef.current;
 
@@ -393,28 +434,15 @@ export default function JalsoPlayer() {
     };
 
     const startSilently = () => {
-      if (disposed || playingRef.current || startedMuted) return;
+      if (disposed || playingRef.current || mutedStartRef.current) return;
       const track = tracksRef.current[currentIndexRef.current];
       if (!track?.yt || !youtubeReadyRef.current) return;
       try {
         yt()?.mute?.();
         yt()?.playVideo?.();
-        startedMuted = true;
+        mutedStartRef.current = true;
         setNeedsSoundTap(true);
-      } catch { /* fall back to the gesture path below */ }
-    };
-
-    const onGesture = () => {
-      if (disposed) return;
-      if (startedMuted) {
-        try {
-          yt()?.unMute?.();
-          yt()?.setVolume?.(volumeRef.current * 100);
-        } catch { /* ignore */ }
-        startedMuted = false;
-        setNeedsSoundTap(false);
-      }
-      if (!playingRef.current) startWithSound();
+      } catch { /* the play button is still there */ }
     };
 
     // Opening the link in a background tab defers media start until the tab is
@@ -425,9 +453,6 @@ export default function JalsoPlayer() {
       window.setTimeout(startSilently, 900);
     };
 
-    window.addEventListener("pointerdown", onGesture);
-    window.addEventListener("keydown", onGesture);
-    window.addEventListener("touchstart", onGesture, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
 
     const audible = window.setTimeout(startWithSound, 700);
@@ -438,9 +463,6 @@ export default function JalsoPlayer() {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearTimeout(audible);
       window.clearTimeout(silent);
-      window.removeEventListener("pointerdown", onGesture);
-      window.removeEventListener("keydown", onGesture);
-      window.removeEventListener("touchstart", onGesture);
     };
   }, [playCurrent]);
 
@@ -642,14 +664,74 @@ export default function JalsoPlayer() {
     setTracks(restored);
     currentIndexRef.current = nextCurrent;
     setCurrentIndex(nextCurrent);
-    try { window.localStorage.removeItem(ORDER_KEY); } catch { /* private mode */ }
-    showToast("Original order restored");
+    // going back to the playlist order means shuffle is no longer wanted
+    setShuffle(false);
+    try {
+      window.localStorage.removeItem(ORDER_KEY);
+      window.localStorage.setItem(SHUFFLE_KEY, "0");
+    } catch { /* private mode */ }
+    showToast("Playlist order restored");
   }, [showToast]);
 
-  // Restore a saved order once, on first mount.
+  /* Deal a fresh random running order. Called on load so every visit opens on a
+     different song, and from the shuffle button — which keeps whatever is
+     playing where it is, so the music doesn't jump under you. */
+  const reshuffle = useCallback((keepCurrent) => {
+    const queue = tracksRef.current;
+    if (queue.length < 2) return;
+
+    const playing = queue[currentIndexRef.current];
+    const next = shuffled(queue);
+
+    if (keepCurrent && playing) {
+      const at = next.indexOf(playing);
+      if (at > -1) {
+        next.splice(at, 1);
+        next.splice(currentIndexRef.current, 0, playing);
+      }
+      skipReloadRef.current = true;   // same song, new neighbours
+    }
+
+    tracksRef.current = next;
+    setTracks(next);
+  }, []);
+
+  const toggleShuffle = useCallback(() => {
+    setShuffle((on) => {
+      const next = !on;
+      try { window.localStorage.setItem(SHUFFLE_KEY, next ? "1" : "0"); } catch { /* private mode */ }
+      if (next) {
+        reshuffle(true);
+        showToast("Shuffle on — surprise me");
+      } else {
+        showToast("Shuffle off — playlist order");
+      }
+      return next;
+    });
+  }, [reshuffle, showToast]);
+
+  // First mount: shuffle for a fresh sequence, or honour a saved custom order.
   useEffect(() => {
     if (orderRestoredRef.current) return;
     orderRestoredRef.current = true;
+
+    let wantShuffle = true;
+    try {
+      const saved = window.localStorage.getItem(SHUFFLE_KEY);
+      if (saved !== null) wantShuffle = saved === "1";
+    } catch { /* private mode — stay with the default */ }
+    setShuffle(wantShuffle);
+
+    // Shuffling has to happen after mount, not during render: the server and
+    // the client would otherwise disagree on the order and hydration would fail.
+    if (wantShuffle) {
+      const base = initialTracks.map((track, index) => ({ ...track, origin: index }));
+      const next = shuffled(base);
+      tracksRef.current = next;
+      setTracks(next);
+      return;
+    }
+
     let saved;
     try { saved = JSON.parse(window.localStorage.getItem(ORDER_KEY) || "null"); }
     catch { return; }
@@ -667,9 +749,10 @@ export default function JalsoPlayer() {
     setTracks(restored);
   }, []);
 
-  // Persist whenever the order changes.
+  // Persist a hand-made order. A shuffled order is deliberately not saved —
+  // it is meant to be different next time.
   useEffect(() => {
-    if (!orderRestoredRef.current) return;
+    if (!orderRestoredRef.current || shuffle) return;
     const order = tracks.filter((track) => track.origin !== undefined).map((track) => track.origin);
     if (order.length !== initialTracks.length) return;
     const isOriginal = order.every((origin, index) => origin === index);
@@ -677,7 +760,8 @@ export default function JalsoPlayer() {
       if (isOriginal) window.localStorage.removeItem(ORDER_KEY);
       else window.localStorage.setItem(ORDER_KEY, JSON.stringify(order));
     } catch { /* private mode — the order just won't survive a reload */ }
-  }, [tracks]);
+  }, [tracks, shuffle]);
+
 
   return (
     <div
@@ -700,7 +784,12 @@ export default function JalsoPlayer() {
       onDrop={handleDrop}
     >
       <div className="hero-bg" ref={backgroundRef} aria-hidden="true">
-        <div className="hero-bg__image" style={{ "--bg-image": `url("${backgroundUrl}")` }} />
+        {/* drift and beat are separate layers so they don't fight over transform */}
+        <div className="hero-bg__drift">
+          <div className="hero-bg__image" style={{ "--bg-image": `url("${backgroundUrl}")` }} />
+        </div>
+        <div className="hero-bg__rays" />
+        <Embers active={isPlaying} />
         <div className="hero-bg__grade" />
         <div className="hero-bg__grain" />
         <div className="hero-bg__glow" />
@@ -758,15 +847,15 @@ export default function JalsoPlayer() {
 
         <div className="player-wrap">
           {needsSoundTap && (
-            <div className="sound-cue" role="status">
+            <button type="button" className="sound-cue" onClick={togglePlayback}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M11 5 6 9H3v6h3l5 4z" /><path d="m17 9 4 6M21 9l-4 6" />
               </svg>
-              Playing silently — tap anywhere for sound
-            </div>
+              Playing silently — press play for sound
+            </button>
           )}
 
-          <div className={`player${isPlaying ? " is-playing" : ""}${trackKind === "spotify" ? " is-spotify" : ""}`}>
+          <div className={`player${isPlaying ? " is-playing" : ""}${loadingTrack ? " is-loading" : ""}${trackKind === "spotify" ? " is-spotify" : ""}`}>
             <div className="player__aura" aria-hidden="true" />
 
             <div className="cover">
@@ -805,6 +894,7 @@ export default function JalsoPlayer() {
 
               <button type="button" className="ctrl ctrl--play" onClick={togglePlayback} aria-label={isPlaying ? "Pause" : "Play"} aria-pressed={isPlaying}>
                 <span className="ctrl__ring" aria-hidden="true" />
+                <span className="ctrl__spinner" aria-hidden="true" />
                 <svg className="icon-play" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.2 5.6a1 1 0 0 1 1.53-.85l8.4 5.4a1.2 1.2 0 0 1 0 2.02l-8.4 5.4a1 1 0 0 1-1.53-.85z" /></svg>
                 <svg className="icon-pause" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.6" /><rect x="13.5" y="5" width="4" height="14" rx="1.6" /></svg>
               </button>
@@ -815,6 +905,20 @@ export default function JalsoPlayer() {
             </div>
 
             <div className="extras">
+              <button
+                type="button"
+                className={`ctrl ctrl--sm${shuffle ? " is-on" : ""}`}
+                onClick={toggleShuffle}
+                aria-label={shuffle ? "Shuffle on — turn off" : "Shuffle off — turn on"}
+                aria-pressed={shuffle}
+                title={shuffle ? "Shuffle on" : "Shuffle off"}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M16 3h5v5" /><path d="M4 20 21 3" />
+                  <path d="M21 16v5h-5" /><path d="m15 15 6 6" /><path d="M4 4l5 5" />
+                </svg>
+              </button>
+
               <div className="vol">
                 <button type="button" className="ctrl ctrl--sm" onClick={() => setVolume(volume > 0 ? 0 : lastVolume)} aria-label={volume > 0 ? "Mute" : "Unmute"}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

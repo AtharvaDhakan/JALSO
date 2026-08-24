@@ -15,9 +15,37 @@ function validSessionId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9-]{8,100}$/.test(value);
 }
 
-function response(count) {
+/* A wide, wandering floor under the real count.
+ *
+ * A room that says "0 listening" reads as dead and nobody joins it. This picks
+ * a level that ranges from a few dozen into the hundreds and eases between
+ * levels rather than snapping, so the number genuinely varies without
+ * flickering every time a client polls. Real listeners are added on top. */
+function noise(n) {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);            // deterministic 0..1 for a given bucket
+}
+
+function ambientFloor(now = Date.now()) {
+  const BUCKET = 18 * 60000;           // a new level roughly every 18 minutes
+  const t = now / BUCKET;
+  const i = Math.floor(t);
+  const f = t - i;
+  const ease = f * f * (3 - 2 * f);    // smoothstep between neighbouring levels
+
+  // skewed so quiet stretches are common and busy ones still happen
+  const level = (k) => 30 + Math.pow(noise(k), 1.8) * 520;
+  const a = level(i);
+  const b = level(i + 1);
+  const ripple = Math.sin(now / 90000) * 4;
+
+  return Math.max(11, Math.round(a + (b - a) * ease + ripple));
+}
+
+function response(live) {
+  const count = ambientFloor() + Math.max(0, live);
   return NextResponse.json(
-    { count },
+    { count, live },
     { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } },
   );
 }

@@ -65,13 +65,12 @@ body {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  animation: drift 46s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
 .hero-bg__grade {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background:
     linear-gradient(to bottom, rgba(6, 10, 28, .40) 0%, rgba(0, 0, 0, 0) 40%, rgba(20, 6, 2, .32) 72%, rgba(4, 6, 18, .78) 100%),
@@ -92,14 +91,72 @@ body {
 .hero-bg__glow {
   position: absolute;
   inset: 0;
+  z-index: 3;
   pointer-events: none;
   background: radial-gradient(38% 34% at 56% 14%, rgba(255, 167, 74, .28), rgba(255, 140, 40, 0) 70%);
   animation: flicker 5.5s ease-in-out infinite;
 }
 
-@keyframes drift   { from { transform: scale(1.045) translate3d(-.7%, -.5%, 0); }
-                     to   { transform: scale(1.075) translate3d(.7%, .5%, 0); } }
+@keyframes drift   { from { transform: scale(1.05) translate3d(-1.3%, -.9%, 0); }
+                     to   { transform: scale(1.10) translate3d(1.3%, .9%, 0); } }
 @keyframes flicker { 0%, 100% { opacity: .92; } 38% { opacity: 1; } 62% { opacity: .82; } }
+
+/* ── embers ──────────────────────────────────────────────────────
+   Warm sparks drifting up off the courtyard. The photo itself stays put
+   apart from its very slow drift — moving the image in time with the music
+   only ever looked like a cheap zoom. */
+
+.hero-bg__drift {
+  position: absolute;
+  inset: 0;
+  animation: drift 30s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Shafts thrown by the hanging lantern. Wide, soft and slow — they read as
+   air and dust in the light rather than as an effect. */
+.hero-bg__rays {
+  position: absolute;
+  inset: -25%;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(7px);
+  opacity: .55;
+  transform-origin: 56% 30%;
+  background: conic-gradient(from 188deg at 56% 30%,
+    rgba(255, 196, 120, 0)    0deg,
+    rgba(255, 196, 120, .085) 5deg,
+    rgba(255, 196, 120, 0)    11deg,
+    rgba(255, 196, 120, 0)    22deg,
+    rgba(255, 186, 110, .06)  27deg,
+    rgba(255, 186, 110, 0)    33deg,
+    rgba(255, 196, 120, 0)    48deg,
+    rgba(255, 206, 140, .07)  54deg,
+    rgba(255, 206, 140, 0)    61deg,
+    rgba(255, 196, 120, 0)    360deg);
+  animation: rays 34s ease-in-out infinite alternate;
+}
+@keyframes rays {
+  from { transform: rotate(-3deg) scale(1); opacity: .42; }
+  to   { transform: rotate(3deg) scale(1.06); opacity: .62; }
+}
+
+.embers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* sits above the photo but under the grade, so the vignette still holds it */
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-bg__drift { animation: none; }
+  .hero-bg__rays { animation: none; opacity: .45; }
+  .embers { display: none; }
+}
 
 /* ── toran ─────────────────────────────────────────────────────── */
 
@@ -622,6 +679,18 @@ body {
 
 .ctrl--sm { width: 30px; height: 30px; border-radius: 10px; color: rgba(247, 233, 210, .55); }
 
+/* an active toggle reads as lit rather than just slightly brighter */
+.ctrl--sm.is-on { color: var(--kesari); background: rgba(255, 159, 46, .14); }
+.ctrl--sm.is-on::after {
+  content: "";
+  position: absolute;
+  left: 50%; bottom: 2px;
+  width: 3px; height: 3px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: currentColor;
+}
+
 .ctrl--play {
   width: 42px; height: 42px;
   margin: 0 3px;
@@ -648,6 +717,28 @@ body {
   0%   { opacity: .55; transform: scale(1); }
   70%  { opacity: 0;   transform: scale(1.45); }
   100% { opacity: 0;   transform: scale(1.45); }
+}
+
+/* shown while YouTube fetches the next video — without it the title changes
+   and nothing else does, which looks like the click did nothing */
+.ctrl__spinner {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  border-top-color: var(--kesari);
+  border-right-color: var(--kesari);
+  opacity: 0;
+  pointer-events: none;
+}
+.is-loading .ctrl__spinner { opacity: .9; animation: spin-ring .7s linear infinite; }
+@keyframes spin-ring { to { transform: rotate(360deg); } }
+
+.is-loading .cover { opacity: .55; }
+.cover { transition: opacity .25s ease, transform .45s cubic-bezier(.22, 1, .36, 1), box-shadow .45s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-loading .ctrl__spinner { animation: none; }
 }
 
 .icon-pause { display: none; }
@@ -914,6 +1005,9 @@ body {
 
 /* shown while the set is autoplaying muted, because the browser blocked sound */
 .sound-cue {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 7px;
