@@ -160,15 +160,21 @@
     if (!OPT.showPresence) { wrap.style.display = "none"; return; }
 
     const base = Math.max(1, OPT.presenceBase | 0);
-    let n = base;
     const drift = () => {
-      const tide = Math.sin(Date.now() / 9e5) * base * 0.28;
-      const step = Math.round((Math.random() - 0.5) * 3);
-      n = Math.max(1, Math.round(base + tide) + step);
+      const now = Date.now();
+      const waveMacro = Math.sin(now / 720000) * 0.45 + Math.sin(now / 390000 + 1.7) * 0.35 + Math.sin(now / 210000 + 3.1) * 0.2;
+      const macroNorm = (waveMacro + 1) / 2;
+      const crowdBase = base * 0.55 + Math.pow(macroNorm, 1.3) * (base * 3.2);
+      const waveMedium = Math.sin(now / 52000) * (base * 0.28) + Math.cos(now / 89000 + 1.1) * (base * 0.2);
+      const waveShort = Math.sin(now / 16000 + 0.5) * 3.5 + Math.cos(now / 9500 + 2.1) * 2.5;
+      const bucket = Math.floor(now / 5000);
+      const hash = (Math.sin(bucket * 127.1 + 311.7) * 43758.5453123) % 1;
+      const jitter = (Math.abs(hash) - 0.48) * 4.5;
+      const n = Math.max(8, Math.round(crowdBase + waveMedium + waveShort + jitter));
       $("presence-count").textContent = n;
     };
     drift();
-    setInterval(drift, 5200);
+    setInterval(drift, 4800);
   })();
 
   /* ─────────────────────────────────────────────────────────────

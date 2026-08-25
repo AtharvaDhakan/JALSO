@@ -21,25 +21,29 @@ function validSessionId(value) {
  * a level in the low tens to low hundreds and eases between
  * levels rather than snapping, so the number genuinely varies without
  * flickering every time a client polls. Real listeners are added on top. */
-function noise(n) {
-  const x = Math.sin(n * 12.9898) * 43758.5453;
-  return x - Math.floor(x);            // deterministic 0..1 for a given bucket
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
 }
 
 function ambientFloor(now = Date.now()) {
-  const BUCKET = 18 * 60000;           // a new level roughly every 18 minutes
-  const t = now / BUCKET;
-  const i = Math.floor(t);
-  const f = t - i;
-  const ease = f * f * (3 - 2 * f);    // smoothstep between neighbouring levels
+  // Macro cycle (~6 to 12 min) shifting between quiet, moderate, and high energy crowd waves
+  const waveMacro = Math.sin(now / 720000) * 0.45 + Math.sin(now / 390000 + 1.7) * 0.35 + Math.sin(now / 210000 + 3.1) * 0.2;
+  const macroNorm = (waveMacro + 1) / 2; // 0..1
+  // Dynamic base crowd: spans from ~16 to ~125
+  const crowdBase = 16 + Math.pow(macroNorm, 1.3) * 110;
 
-  // skewed so quiet stretches are common and busy ones still happen
-  const level = (k) => 14 + Math.pow(noise(k), 1.7) * 125;
-  const a = level(i);
-  const b = level(i + 1);
-  const ripple = Math.sin(now / 90000) * 4;
+  // Medium wave (1.5 - 3 min) causing regular natural peaks, dips, and reversals
+  const waveMedium = Math.sin(now / 52000) * 8 + Math.cos(now / 89000 + 1.1) * 6;
 
-  return Math.max(11, Math.round(a + (b - a) * ease + ripple));
+  // Short dynamic wave (15 - 35s) creating rapid fluctuations up & down
+  const waveShort = Math.sin(now / 16000 + 0.5) * 3.5 + Math.cos(now / 9500 + 2.1) * 2.5;
+
+  // Step-by-step discrete jitter bucket (every 6 seconds) for lively mixed increases/decreases
+  const bucket = Math.floor(now / 6000);
+  const jitter = (hash(bucket) - 0.48) * 4.5;
+
+  return Math.max(12, Math.round(crowdBase + waveMedium + waveShort + jitter));
 }
 
 function response(live) {

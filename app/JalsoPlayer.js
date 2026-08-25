@@ -340,7 +340,7 @@ export default function JalsoPlayer() {
 
   useEffect(() => {
     syncPresence("count");
-    const timer = window.setInterval(() => syncPresence("count"), 10_000);
+    const timer = window.setInterval(() => syncPresence("count"), 6_000);
     return () => window.clearInterval(timer);
   }, [syncPresence]);
 
