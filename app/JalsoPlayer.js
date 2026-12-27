@@ -835,7 +835,7 @@ export default function JalsoPlayer() {
         <div className="hud hud--presence">
           <div className="chip presence" aria-live="polite">
             <span className="presence__dot"><span className="presence__ping" /><span className="presence__core" /></span>
-            <span className="presence__count">{presence ?? "—"}</span>
+            <span className="presence__count">{isPlaying ? Math.max(1, presence ?? 1) : presence ?? "—"}</span>
             <span className="presence__label">listening</span>
           </div>
         </div>
