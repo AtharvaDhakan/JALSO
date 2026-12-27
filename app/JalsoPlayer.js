@@ -155,6 +155,7 @@ export default function JalsoPlayer() {
   const tracksRef = useRef(tracks);
   const playingRef = useRef(false);
   const presenceSessionRef = useRef(null);
+  const leaveTimerRef = useRef(null);
   const volumeRef = useRef(1);
   const dragDepthRef = useRef(0);
   const mutedStartRef = useRef(false);
@@ -339,18 +340,30 @@ export default function JalsoPlayer() {
   }, []);
 
   useEffect(() => {
+    // Heartbeats already bring the count back while a song plays, and nobody is
+    // reading the badge in a hidden tab, so only ask when it's needed.
+    const refresh = () => {
+      if (!playingRef.current && document.visibilityState === "visible") syncPresence("count");
+    };
     syncPresence("count");
-    const timer = window.setInterval(() => syncPresence("count"), 6_000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(refresh, 10_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [syncPresence]);
 
   useEffect(() => {
     if (!isPlaying) return undefined;
+    window.clearTimeout(leaveTimerRef.current);
     syncPresence("heartbeat");
     const timer = window.setInterval(() => syncPresence("heartbeat"), 12_000);
     return () => {
       window.clearInterval(timer);
-      syncPresence("leave");
+      // Playback stops for a moment between songs; wait before leaving so the
+      // count doesn't dip and recover on every track change.
+      leaveTimerRef.current = window.setTimeout(() => syncPresence("leave"), 6_000);
     };
   }, [isPlaying, syncPresence]);
 

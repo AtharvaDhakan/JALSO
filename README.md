@@ -27,9 +27,9 @@ npm run start
 
 ## Live listener count
 
-The listener badge is connected to `/api/presence`. A browser joins when music starts, sends a heartbeat every 12 seconds and leaves when playback stops or the tab closes. Sessions that disappear unexpectedly expire automatically after 35 seconds.
+The listener badge shows a real number: how many browsers are playing a song right now. Nothing is simulated or added on top. A browser joins when music starts, checks in with `/api/presence` every 12 seconds and leaves a few seconds after playback stops, or when the tab closes. Sessions that disappear unexpectedly expire after 35 seconds.
 
-The built-in server store works locally and on a single persistent Node.js server. For an accurate shared count across multiple serverless instances, create an Upstash Redis database and set these deployment environment variables:
+On a single Node.js server this works with no setup. **On Vercel it needs a shared store**, because Vercel can run several copies of the server and each one would only see its own listeners. Create an Upstash Redis database (Vercel → Storage) and set these environment variables, then redeploy:
 
 ```bash
 UPSTASH_REDIS_REST_URL=

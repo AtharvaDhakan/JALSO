@@ -15,42 +15,21 @@ function validSessionId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9-]{8,100}$/.test(value);
 }
 
-/* A wide, wandering floor under the real count.
- *
- * A room that says "0 listening" reads as dead and nobody joins it. This picks
- * a level in the low tens to low hundreds and eases between
- * levels rather than snapping, so the number genuinely varies without
- * flickering every time a client polls. Real listeners are added on top. */
-function hash(n) {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
-  return x - Math.floor(x);
-}
-
-function ambientFloor(now = Date.now()) {
-  // Macro cycle (~6 to 12 min) shifting between quiet, moderate, and high energy crowd waves
-  const waveMacro = Math.sin(now / 720000) * 0.45 + Math.sin(now / 390000 + 1.7) * 0.35 + Math.sin(now / 210000 + 3.1) * 0.2;
-  const macroNorm = (waveMacro + 1) / 2; // 0..1
-  // Dynamic base crowd: spans from ~16 to ~125
-  const crowdBase = 16 + Math.pow(macroNorm, 1.3) * 110;
-
-  // Medium wave (1.5 - 3 min) causing regular natural peaks, dips, and reversals
-  const waveMedium = Math.sin(now / 52000) * 8 + Math.cos(now / 89000 + 1.1) * 6;
-
-  // Short dynamic wave (15 - 35s) creating rapid fluctuations up & down
-  const waveShort = Math.sin(now / 16000 + 0.5) * 3.5 + Math.cos(now / 9500 + 2.1) * 2.5;
-
-  // Step-by-step discrete jitter bucket (every 6 seconds) for lively mixed increases/decreases
-  const bucket = Math.floor(now / 6000);
-  const jitter = (hash(bucket) - 0.48) * 4.5;
-
-  return Math.max(12, Math.round(crowdBase + waveMedium + waveShort + jitter));
-}
-
-function response(live) {
-  const count = ambientFloor() + Math.max(0, live);
+/* The count is only ever real people: browsers that are playing a song and have
+ * checked in within PRESENCE_TTL_MS. Nothing is added on top. */
+function response(count) {
   return NextResponse.json(
-    { count, live },
+    { count },
     { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } },
+  );
+}
+
+/* If the shared store is down, say so rather than guess — the player keeps
+ * showing the last confirmed number. */
+function unavailable() {
+  return NextResponse.json(
+    { error: "Live count unavailable" },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
   );
 }
 
@@ -74,15 +53,16 @@ async function redisPipeline(commands) {
   });
 
   if (!request.ok) throw new Error(`Presence store returned ${request.status}`);
-  return request.json();
+  const results = await request.json();
+  if (results.some((entry) => entry.error)) throw new Error("Presence store rejected a command");
+  return results;
 }
 
 async function countRedis(now = Date.now()) {
   const results = await redisPipeline([
-    ["ZREMRANGEBYSCORE", PRESENCE_KEY, "-inf", now - PRESENCE_TTL_MS],
-    ["ZCARD", PRESENCE_KEY],
+    ["ZCOUNT", PRESENCE_KEY, now - PRESENCE_TTL_MS, "+inf"],
   ]);
-  return Number(results[1]?.result) || 0;
+  return Number(results[0]?.result) || 0;
 }
 
 async function countListeners() {
@@ -94,7 +74,7 @@ export async function GET() {
   try {
     return response(await countListeners());
   } catch {
-    return response(pruneMemory());
+    return unavailable();
   }
 }
 
@@ -125,7 +105,6 @@ export async function POST(request) {
             ["ZADD", PRESENCE_KEY, now, sessionId],
             ["ZREMRANGEBYSCORE", PRESENCE_KEY, "-inf", now - PRESENCE_TTL_MS],
             ["ZCARD", PRESENCE_KEY],
-            ["EXPIRE", PRESENCE_KEY, 120],
           ];
       const results = await redisPipeline(commands);
       return response(Number(results[2]?.result) || 0);
@@ -135,8 +114,6 @@ export async function POST(request) {
     else memoryPresence.set(sessionId, now);
     return response(pruneMemory(now));
   } catch {
-    if (action === "leave") memoryPresence.delete(sessionId);
-    else memoryPresence.set(sessionId, now);
-    return response(pruneMemory(now));
+    return unavailable();
   }
 }
